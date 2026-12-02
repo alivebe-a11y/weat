@@ -9,10 +9,12 @@ MODELS = ["ukmo_seamless", "ecmwf_ifs025", "gfs_seamless"]
 # Blend weights are inverse-MAE, derived from score.py over 98 scored shifts
 # (Holbury, Apr-Jun 2026 — summer only). Re-run score.py after more seasons of
 # data and update these; weights need not sum to 1 (blend() normalises).
+# Rain re-weighted Dec 2026 from 410 shifts: UKMO was the weakest rain model
+# in autumn (MAE 0.77 vs ECMWF 0.61, GFS 0.56).
 RAIN_WEIGHTS = {
-    "ukmo_seamless": 0.37,
-    "ecmwf_ifs025": 0.29,
-    "gfs_seamless": 0.34,
+    "ukmo_seamless": 0.29,
+    "ecmwf_ifs025": 0.35,
+    "gfs_seamless": 0.36,
 }
 
 GUST_WEIGHTS = {
