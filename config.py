@@ -77,3 +77,14 @@ ACTUALS_DELAY_DAYS = 5
 BIAS_FILE = "data/bias.json"
 APPLY_BIAS_CORRECTION = False
 BIAS_MIN_SAMPLES = 20
+
+# How each variable's offset is learned (validated walk-forward on Jul-Nov 2026):
+#   "all"  -> mean offset over every scored shift
+#   N      -> rolling offset over the most recent N days of scored shifts
+#   None   -> no correction (offset fixed at 0)
+BIAS_POLICY = {
+    "rain_blend_mm": None,      # unbiased; correcting made it worse
+    "gust_blend_mph": 30,       # seasonal under-forecast; a rolling window adapts
+    "temp_min_blend_c": "all",  # steady ~0.5C warm-night bias all year
+    "temp_max_blend_c": None,   # summer bias faded by autumn; correcting hurt
+}

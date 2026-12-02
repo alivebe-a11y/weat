@@ -79,7 +79,7 @@ def main() -> int:
                 continue
             blend_err = round(blend - actual, 2)
             errors[var]["blend"].append(abs(blend_err))
-            pairs[bcol].append((blend, actual))
+            pairs[bcol].append((a["shift_start_date"], blend, actual))
             row = {
                 "location": a["location"],
                 "shift": a["shift"],
@@ -99,18 +99,14 @@ def main() -> int:
             out_rows.append(row)
 
     # Learn bias offsets and record a corrected forecast/error on each row.
-    offsets = bias.compute(pairs, config.BIAS_MIN_SAMPLES)
+    offsets = bias.compute(pairs, config.BIAS_MIN_SAMPLES, config.BIAS_POLICY)
     bias.save(offsets)
-    bcol_to_var = {bcol: v for v, (_, bcol, _) in VARIABLES.items()}
-    corrected_ae = {v: [] for v in VARIABLES}
     for row in out_rows:
         bcol = row.pop("_bcol")
         off = offsets.get(bcol, 0.0)
         corrected = round(row["blend_forecast"] + off, 2)
-        cerr = round(corrected - row["actual"], 2)
         row["blend_corrected"] = corrected
-        row["blend_corrected_error"] = cerr
-        corrected_ae[bcol_to_var[bcol]].append(abs(cerr))
+        row["blend_corrected_error"] = round(corrected - row["actual"], 2)
 
     with open(config.VERIFICATION_FILE, "w", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=VERIFICATION_HEADER)
@@ -153,18 +149,23 @@ def main() -> int:
         "gust -> GUST_WEIGHTS,\ntemp_min -> TEMP_MIN_WEIGHTS, temp_max -> TEMP_MAX_WEIGHTS in config.py."
     )
 
-    print("\nBias correction (learned offset = add to forecast to centre on reality):")
-    print(f"{'variable':9} {'offset':>8} {'MAE now':>9} {'MAE corrected':>14}")
-    print("-" * 44)
+    print("\nBias correction (offset = add to forecast to centre on reality).")
+    print("MAE columns are a walk-forward test: each shift is corrected only with data")
+    print("that had been scored at the time, so they're an honest out-of-sample estimate.")
+    print(f"{'variable':9} {'policy':>8} {'offset':>8} {'MAE raw':>9} {'MAE corrected':>14}")
+    print("-" * 52)
     for var, (_, bcol, _) in VARIABLES.items():
+        mode = config.BIAS_POLICY.get(bcol, "all")
+        label = "off" if mode is None else (f"{mode}d" if isinstance(mode, int) else mode)
         off = offsets.get(bcol, 0.0)
-        raw = mae(errors[var]["blend"])
-        cor = mae(corrected_ae[var])
-
-        def s(x):
-            return f"{x:9.2f}" if x is not None else f"{'--':>9}"
-
-        print(f"{var:9} {off:>+8.2f} {s(raw)} {'':4}{s(cor)}")
+        wf = bias.walk_forward(
+            pairs[bcol], mode, config.BIAS_MIN_SAMPLES, config.ACTUALS_DELAY_DAYS
+        )
+        if wf is None:
+            print(f"{var:9} {label:>8} {off:>+8.2f} {'--':>9} {'--':>14}")
+        else:
+            raw, cor, _ = wf
+            print(f"{var:9} {label:>8} {off:>+8.2f} {raw:>9.2f} {cor:>14.2f}")
     print(
         f"\nOffsets saved to {config.BIAS_FILE}. forecast.csv is UNCHANGED "
         "(APPLY_BIAS_CORRECTION\nis False). Set it True in config.py to fold these "
